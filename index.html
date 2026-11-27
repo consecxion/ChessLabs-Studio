@@ -779,6 +779,7 @@ header{height:48px;background:#090909;border-bottom:1px solid #292929;display:fl
       <p class="small" id="engineMessage">Connect a UCI-compatible Stockfish worker to analyse positions & classify blunders.</p>
       <div class="minirow">
        <button id="analyse" class="primary">Analyse (A)</button>
+       <button id="autoAnalyseBtn" class="active-pill" title="Automatically analyse every position">Auto: ON</button>
        <button id="stop">Stop</button>
        <button id="classifyGameBtn" title="Run blunder/mistake check on current line">Classify Line</button>
        <button id="engineConfig">Configure</button>
@@ -2592,6 +2593,42 @@ document.getElementById('explorerFilter').oninput = e => {
    12. STOCKFISH MULTI-PV ENGINE + VERTICAL EVAL BAR + CLASSIFIER
    ========================================================= */
 let pvLines = {};
+let autoAnalyse = true;
+let engineReady = false;
+let autoAnalyseTimer = null;
+
+function uciToSan(fen, uciMove){
+  if(!uciMove || uciMove.length < 4) return uciMove || '—';
+  try{
+    const sim = new Chess();
+    if(!sim.load(fen)) return uciMove;
+    const from = uciMove.slice(0, 2);
+    const to = uciMove.slice(2, 4);
+    const promotion = uciMove.length > 4 ? uciMove[4] : undefined;
+    const moved = sim.move({ from, to, promotion });
+    return moved ? moved.san : uciMove;
+  }catch(_e){
+    return uciMove;
+  }
+}
+
+function formatPvSan(fen, pvStr){
+  if(!pvStr) return '';
+  const sim = new Chess();
+  if(!sim.load(fen)) return pvStr;
+  const tokens = pvStr.trim().split(/\s+/);
+  const sanList = [];
+  for(const uci of tokens){
+    if(uci.length < 4) break;
+    const from = uci.slice(0, 2);
+    const to = uci.slice(2, 4);
+    const promotion = uci.length > 4 ? uci[4] : undefined;
+    const moved = sim.move({ from, to, promotion });
+    if(!moved) break;
+    sanList.push(moved.san);
+  }
+  return sanList.length ? sanList.join(' ') : pvStr;
+}
 
 function updateEvalBar(cp, mate){
   const fill = document.getElementById('evalFill');
@@ -2634,6 +2671,17 @@ function renderMultiPv(){
 }
 
 function engineMessage(line){
+  if(line === 'uciok'){
+    const pvCount = isPro ? document.getElementById('multiPvSelect').value : '1';
+    engineWorker?.postMessage(`setoption name MultiPV value ${pvCount}`);
+    engineWorker?.postMessage('isready');
+    return;
+  }
+  if(line === 'readyok'){
+    engineReady = true;
+    document.getElementById('engineStatus').textContent = 'Ready';
+    return;
+  }
   if(line.startsWith('info ')){
     const mpv = line.match(/ multipv (\d+)/);
     const pvIdx = mpv ? mpv[1] : '1';
@@ -2643,7 +2691,8 @@ function engineMessage(line){
     const nps = line.match(/ nps (\d+)/);
     const pv = line.match(/ pv (.+)$/);
 
-    const turnSign = game.turn() === 'w' ? 1 : -1;
+    const currentFen = game ? game.fen() : START_FEN;
+    const turnSign = game && game.turn() === 'w' ? 1 : -1;
     let scoreText = '0.00';
     let whiteCp = null;
     let whiteMate = null;
@@ -2657,10 +2706,11 @@ function engineMessage(line){
     }
 
     if(pv){
+      const firstUci = pv[1].split(' ')[0];
       pvLines[pvIdx] = {
         scoreText,
-        pv: pv[1],
-        firstUci: pv[1].split(' ')[0]
+        pv: formatPvSan(currentFen, pv[1]),
+        firstUci
       };
       renderMultiPv();
     }
@@ -2674,7 +2724,7 @@ function engineMessage(line){
       if(nps) document.getElementById('nps').textContent = Number(nps[1]).toLocaleString();
       if(pv){
         const bestUci = pv[1].split(' ')[0];
-        document.getElementById('bestMove').textContent = bestUci;
+        document.getElementById('bestMove').textContent = uciToSan(currentFen, bestUci);
         const node = treeNodes[currentNodeId];
         if(node && bestUci.length >= 4){
           node.arrows = [{ from: bestUci.slice(0,2), to: bestUci.slice(2,4), color: '#5f95e0' }];
@@ -2691,11 +2741,13 @@ function engineMessage(line){
 
 function connectEngine(){
   const url = document.getElementById('engineUrl').value.trim() || 'engine/stockfish-19-lite-single.js';
+  engineReady = false;
   try{
     if(engineWorker) engineWorker.terminate();
     engineWorker = new Worker(url);
     engineWorker.onmessage = e => engineMessage(String(e.data));
     engineWorker.onerror = () => {
+      engineReady = false;
       document.getElementById('engineStatus').textContent = 'Load failed';
       document.getElementById('engineMessage').textContent = 'Engine worker not found. Configure Stockfish JS path in settings.';
     };
@@ -2704,25 +2756,58 @@ function connectEngine(){
     engineWorker.postMessage(`setoption name MultiPV value ${pvCount}`);
     document.getElementById('engineStatus').textContent = 'Loading…';
   }catch(e){
+    engineReady = false;
     document.getElementById('engineStatus').textContent = 'Load failed';
     document.getElementById('engineMessage').textContent = e.message;
   }
 }
 
-document.getElementById('analyse').onclick = () => {
+function startAnalysisForCurrentPosition(depth = 16){
+  if(!game || game.isGameOver()) return;
+  const fen = game.fen();
   pvLines = {};
   renderMultiPv();
   if(!engineWorker) connectEngine();
-  setTimeout(() => {
-    if(engineWorker){
-      const pvCount = isPro ? document.getElementById('multiPvSelect').value : '1';
-      engineWorker.postMessage(`setoption name MultiPV value ${pvCount}`);
-      engineWorker.postMessage('isready');
-      engineWorker.postMessage('position fen ' + game.fen());
-      engineWorker.postMessage('go depth 16');
-      document.getElementById('engineStatus').textContent = 'Analysing';
-    }
-  }, 500);
+
+  const runSearch = () => {
+    if(!engineWorker) return;
+    const pvCount = isPro ? document.getElementById('multiPvSelect').value : '1';
+    engineWorker.postMessage('stop');
+    engineWorker.postMessage(`setoption name MultiPV value ${pvCount}`);
+    engineWorker.postMessage('isready');
+    engineWorker.postMessage('position fen ' + fen);
+    engineWorker.postMessage(`go depth ${depth}`);
+    document.getElementById('engineStatus').textContent = 'Analysing';
+  };
+
+  if(engineReady){
+    runSearch();
+  }else{
+    setTimeout(runSearch, 450);
+  }
+}
+
+function scheduleAutoAnalysis(){
+  if(!autoAnalyse || !game) return;
+  const url = (document.getElementById('engineUrl').value || localStorage.getItem('chesslabs-engine-url') || '').trim();
+  if(!url && !engineWorker) return;
+  clearTimeout(autoAnalyseTimer);
+  autoAnalyseTimer = setTimeout(() => {
+    startAnalysisForCurrentPosition(16);
+  }, 140);
+}
+
+document.getElementById('autoAnalyseBtn').onclick = btn => {
+  autoAnalyse = !autoAnalyse;
+  const el = btn.currentTarget;
+  el.textContent = autoAnalyse ? 'Auto: ON' : 'Auto: OFF';
+  el.classList.toggle('active-pill', autoAnalyse);
+  if(autoAnalyse) scheduleAutoAnalysis();
+  else if(engineWorker) engineWorker.postMessage('stop');
+};
+
+document.getElementById('analyse').onclick = () => {
+  startAnalysisForCurrentPosition(16);
 };
 
 document.getElementById('stop').onclick = () => {
@@ -2943,6 +3028,7 @@ function renderAll(){
   document.getElementById('next').disabled = !(curNode && curNode.children && curNode.children.length > 0);
   loadExplorerPosition();
   queryMasters();
+  scheduleAutoAnalysis();
 }
 
 /* =========================================================
