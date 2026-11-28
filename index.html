@@ -364,7 +364,7 @@ header{height:48px;background:#090909;border-bottom:1px solid #292929;display:fl
   z-index:4;
 }
 
-.sq{position:relative;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;cursor:pointer}
+.sq{position:relative;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;cursor:pointer;touch-action:none}
 .sq.light{background:var(--light)}
 .sq.dark{background:var(--dark)}
 .sq.last{background-image:linear-gradient(#edcf5a66,#edcf5a66)}
@@ -504,6 +504,53 @@ header{height:48px;background:#090909;border-bottom:1px solid #292929;display:fl
 }
 .grid-2{display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:12px}
 
+
+/* Light theme (default) */
+body.light-mode{--bg:#f4f5f7;--surface:#ffffff;--surface2:#f0f1f3;--surface3:#e6e8eb;--border:#d5d8de;--text:#20232a;--muted:#687080;--blue:#416fae;--accent:#525965;--light:#f0f0f0;--dark:#aeb0b4;background:#f4f5f7;color:#20232a}
+body.light-mode header,body.light-mode .tabbar,body.light-mode .toolbar{background:#fff;border-color:#d8dbe0}
+body.light-mode button{background:#f1f2f4;border-color:#d2d5da;color:#252a33}
+body.light-mode button:hover{background:#e5e8ed;border-color:#b9c0ca}
+body.light-mode button.primary{background:#dce9fa;border-color:#9bb8df;color:#17375f}
+body.light-mode .headtabs button{color:#5c6573}
+body.light-mode .headtabs button.active,body.light-mode .boardtab.active{background:#e7ebf1;color:#17202c}
+body.light-mode .boardtab{background:#f6f7f9;border-color:#d5d8de;color:#4d5664}
+body.light-mode #studioView.workspace{background:#eef0f3}
+body.light-mode .boardpanel,body.light-mode .panel{background:#fff;border-color:#d7dbe1;color:#252a33}
+body.light-mode .panelhead{background:#f3f4f6;border-color:#d9dce2;color:#252a33}
+body.light-mode input,body.light-mode select,body.light-mode textarea{background:#fff;border-color:#cbd0d8;color:#202630}
+body.light-mode .tree-view,body.light-mode .pv-row,body.light-mode .drill-card,body.light-mode .stat{background:#f7f8fa;border-color:#dce0e6;color:#252a33}
+body.light-mode .table th,body.light-mode .table td{border-color:#e0e3e8}
+body.light-mode .table th{color:#515b69}
+body.light-mode .table tbody tr.game-row:hover{background:#edf1f6}
+body.light-mode .table tbody tr.game-row.active-game{background:#dce8f7;color:#17283f}
+body.light-mode .small,body.light-mode .subtle{color:#687080}
+body.light-mode .user-chip{background:#f0f2f5;border-color:#d5d9df;color:#343b46}
+body.light-mode .pill{background:#e5e8ed;color:#3c4654}
+body.light-mode .tag-chip{background:#edf3fb;color:#35577f;border-color:#cbd9ec}
+body.light-mode .eval-wrap{background:#e4e6ea;border-color:#b8bec8}
+body.light-mode .eval-fill{background:#343a44}
+body.light-mode .landing-overlay{background:radial-gradient(circle at 50% 25%,#fff 0%,#f0f2f5 70%,#e8ebf0 100%);color:#20232a}
+body.light-mode .landing-nav{background:rgba(255,255,255,.82);border-color:#dce0e6}
+body.light-mode .landing-title{background:linear-gradient(180deg,#202a39 0%,#596779 100%);-webkit-background-clip:text}
+body.light-mode .landing-sub,body.light-mode .landing-card p{color:#626d7c}
+body.light-mode .landing-card{background:rgba(255,255,255,.9);border-color:#dce0e6}
+body.light-mode .landing-card h4{color:#252a33}
+body.light-mode .landing-cta-secondary{background:#fff;border-color:#d5d9df;color:#303946}
+body.light-mode .auth-card{background:#fff;color:#20232a;border-color:#d5d9df}
+body.light-mode .auth-tabs{background:#f1f3f6;border-color:#dce0e6}
+body.light-mode .auth-tabs button{color:#596474}
+body.light-mode .auth-tabs button.active{background:#dfe5ed;color:#202a38}
+.theme-toggle{min-width:31px;padding:5px 8px;font-size:15px;line-height:1}
+.promotion-dialog{border:1px solid #697386;border-radius:10px;padding:16px;background:#fff;color:#202630;box-shadow:0 18px 60px #0005;min-width:260px}
+.promotion-dialog::backdrop{background:#0008;backdrop-filter:blur(3px)}
+.promotion-title{font-weight:700;margin-bottom:12px}
+.promotion-options{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.promotion-options button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:30px;padding:8px 5px;background:#f1f3f6;color:#202630}
+.promotion-options small{font-size:10px}
+.promotion-cancel{margin-top:12px;width:100%}
+body:not(.light-mode) .promotion-dialog{background:#17191e;color:#f3f5f8;border-color:#454c56}
+body:not(.light-mode) .promotion-options button{background:#262a32;color:#f3f5f8}
+
 @media(max-width:900px){
   html,body{height:auto;overflow:auto}
   .app{height:auto;min-height:calc(100vh - 48px);overflow:visible}
@@ -516,7 +563,7 @@ header{height:48px;background:#090909;border-bottom:1px solid #292929;display:fl
 }
 </style>
 </head>
-<body>
+<body class="light-mode">
 
 <!-- =========================================================
      HOMEPAGE LANDING SCREEN
@@ -627,6 +674,7 @@ header{height:48px;background:#090909;border-bottom:1px solid #292929;display:fl
   <button data-view="pricing">Pro & License</button>
  </nav>
  <div class="headright">
+  <button id="themeToggle" class="theme-toggle" type="button" title="Switch to dark mode" aria-label="Switch to dark mode">☾</button>
   <span class="small" id="saveIndicator" title="Auto-saved to browser storage">Saved</span>
   <div class="user-chip hidden" id="headerUserChip">
    <span class="user-avatar" id="headerUserAvatar">U</span>
@@ -987,6 +1035,16 @@ header{height:48px;background:#090909;border-bottom:1px solid #292929;display:fl
  </div>
 </dialog>
 
+<dialog id="promotionDialog" class="promotion-dialog">
+ <div class="promotion-title">Promote pawn to</div>
+ <div class="promotion-options">
+  <button type="button" data-promotion="q" aria-label="Queen">♛<small>Queen</small></button>
+  <button type="button" data-promotion="r" aria-label="Rook">♜<small>Rook</small></button>
+  <button type="button" data-promotion="b" aria-label="Bishop">♝<small>Bishop</small></button>
+  <button type="button" data-promotion="n" aria-label="Knight">♞<small>Knight</small></button>
+ </div>
+ <button type="button" id="cancelPromotion" class="promotion-cancel">Cancel</button>
+</dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 <script>
 const pieceURL = p => `https://lichess1.org/assets/piece/cburnett/${p===p.toUpperCase()?'w':'b'}${p.toUpperCase()}.svg`;
@@ -1253,6 +1311,8 @@ let drillCorrect = 0;
 
 // Right-click drawing state
 let rightDragFrom = null;
+let dragFrom = null;
+let dragPointerId = null;
 
 function adaptGame(g){
   if(!g) return null;
@@ -1631,15 +1691,21 @@ function renderBoard(){
       sq.append(im);
     }
 
-    sq.onmousedown = e => {
+    sq.onpointerdown = e => {
       if(e.button === 2){
         rightDragFrom = algebra;
-      }else if(e.button === 0){
-        onSquare(algebra);
+        return;
+      }
+      if(e.button !== 0) return;
+      const piece = game.get(algebra);
+      if(piece && piece.color === game.turn()){
+        dragFrom = algebra;
+        dragPointerId = e.pointerId;
+        e.preventDefault();
       }
     };
 
-    sq.onmouseup = e => {
+    sq.onpointerup = e => {
       if(e.button === 2 && rightDragFrom){
         const curNode = treeNodes[currentNodeId];
         if(curNode){
@@ -1658,6 +1724,16 @@ function renderBoard(){
           renderBoard();
         }
         rightDragFrom = null;
+        return;
+      }
+      if(e.button !== 0) return;
+      const from = dragFrom;
+      dragFrom = null;
+      dragPointerId = null;
+      if(from && from !== algebra){
+        if(!tryBoardMove(from, algebra)) onSquare(algebra);
+      }else{
+        onSquare(algebra);
       }
     };
 
@@ -1678,30 +1754,64 @@ document.getElementById('clearAnnotations').onclick = () => {
   renderBoard();
 };
 
+function choosePromotion(color){
+  return new Promise(resolve => {
+    const dlg = document.getElementById('promotionDialog');
+    dlg.querySelectorAll('[data-promotion]').forEach(btn => {
+      btn.textContent = ({q:'♛',r:'♜',b:'♝',n:'♞'})[btn.dataset.promotion];
+      const label = document.createElement('small');
+      label.textContent = ({q:'Queen',r:'Rook',b:'Bishop',n:'Knight'})[btn.dataset.promotion];
+      btn.appendChild(label);
+      btn.onclick = () => { dlg.close(); resolve(btn.dataset.promotion); };
+    });
+    const cancel = () => { dlg.close(); resolve(null); };
+    document.getElementById('cancelPromotion').onclick = cancel;
+    dlg.oncancel = e => { e.preventDefault(); cancel(); };
+    dlg.showModal();
+  });
+}
+
+async function tryBoardMove(from, to){
+  if(!game) return false;
+  const piece = game.get(from);
+  if(!piece || piece.color !== game.turn()) return false;
+  let promotion;
+  if(piece.type === 'p' && (to[1] === '8' || to[1] === '1')){
+    promotion = await choosePromotion(piece.color);
+    if(!promotion){ selected = null; renderBoard(); return true; }
+  }
+  let moved = null;
+  try{ moved = game.move({from, to, ...(promotion ? {promotion} : {})}); }catch(_e){}
+  if(!moved) return false;
+  selected = null;
+  if(drillActive){ handleDrillMove(moved); return true; }
+  addMoveToTree(moved);
+  return true;
+}
+
 function onSquare(s){
   if(!game) return;
   if(selected){
+    const from = selected;
+    const piece = game.get(from);
+    if(piece && piece.type === 'p' && (s[1] === '8' || s[1] === '1') && from !== s){
+      tryBoardMove(from, s);
+      return;
+    }
     try{
-      const moved = game.move({from:selected, to:s, promotion:'q'});
+      const moved = game.move({from, to:s});
       if(moved){
         selected = null;
-        if(drillActive){
-          handleDrillMove(moved);
-          return;
-        }
+        if(drillActive){ handleDrillMove(moved); return; }
         addMoveToTree(moved);
         return;
       }
     }catch(_e){}
   }
   const p = game.get(s);
-  if(p && p.color === game.turn()){
-    selected = s;
-    renderBoard();
-  }else{
-    selected = null;
-    renderBoard();
-  }
+  if(p && p.color === game.turn()) selected = s;
+  else selected = null;
+  renderBoard();
 }
 
 /* =========================================================
@@ -2244,12 +2354,45 @@ function gameReachesFen(g, targetFenNorm){
   return false;
 }
 
+function pgnHeaderValue(pgn, key){
+  const match = String(pgn || '').match(new RegExp('^\\[' + key + '\\s+"([^"]*)"', 'mi'));
+  return match ? match[1] : '';
+}
+function playerName(g, color){
+  const p = g.players?.[color] || {};
+  return p.name || p.user?.name || p.user?.username ||
+    g[ color === 'white' ? 'white' : 'black' ]?.name ||
+    pgnHeaderValue(g.pgn, color === 'white' ? 'White' : 'Black') || '';
+}
 function formatPlayersDisplay(g){
-  const w = g.players?.white?.name || 'White';
-  const b = g.players?.black?.name || 'Black';
+  const w = playerName(g, 'white') || 'Name unavailable';
+  const b = playerName(g, 'black') || 'Name unavailable';
   const wR = g.players?.white?.rating ? ` (${g.players.white.rating})` : '';
   const bR = g.players?.black?.rating ? ` (${g.players.black.rating})` : '';
   return `${w}${wR} — ${b}${bR}`;
+}
+async function hydrateMissingPlayerNames(games, seq){
+  const tasks = games.map(async g => {
+    if(playerName(g, 'white') && playerName(g, 'black')) return;
+    if(g.pgn){
+      g.players = g.players || {};
+      g.players.white = {...(g.players.white || {}), name: playerName(g, 'white') || pgnHeaderValue(g.pgn, 'White')};
+      g.players.black = {...(g.players.black || {}), name: playerName(g, 'black') || pgnHeaderValue(g.pgn, 'Black')};
+    }
+    if(playerName(g, 'white') && playerName(g, 'black')) return;
+    if(!g.id) return;
+    try{
+      const resp = await fetch(`https://lichess.org/game/export/${encodeURIComponent(g.id)}.pgn?clocks=0&evals=0`);
+      if(!resp.ok) return;
+      const pgn = await resp.text();
+      if(seq !== dbQuerySeq) return;
+      g.pgn = g.pgn || pgn;
+      g.players = g.players || {};
+      g.players.white = {...(g.players.white || {}), name: playerName(g, 'white') || pgnHeaderValue(pgn, 'White')};
+      g.players.black = {...(g.players.black || {}), name: playerName(g, 'black') || pgnHeaderValue(pgn, 'Black')};
+    }catch(_e){}
+  });
+  await Promise.all(tasks);
 }
 
 async function fetchPlayerGamesFromLichess(username, maxGames = 40){
@@ -2264,8 +2407,8 @@ async function fetchPlayerGamesFromLichess(username, maxGames = 40){
   for(const line of lines){
     try{
       const item = JSON.parse(line);
-      const wName = item.players?.white?.user?.name || item.players?.white?.name || 'White';
-      const bName = item.players?.black?.user?.name || item.players?.black?.name || 'Black';
+      const wName = item.players?.white?.user?.name || item.players?.white?.name || pgnHeaderValue(item.pgn, 'White') || '';
+      const bName = item.players?.black?.user?.name || item.players?.black?.name || pgnHeaderValue(item.pgn, 'Black') || '';
       const winner = item.winner || (item.status === 'draw' ? 'draw' : null);
       const yr = item.createdAt ? new Date(item.createdAt).getUTCFullYear() : '—';
       parsed.push({
@@ -2396,6 +2539,11 @@ async function queryMasters(){
       const seenIds = new Set();
       combined = combined.filter(g => !g.id || (!seenIds.has(g.id) && seenIds.add(g.id)));
     }
+
+    // Explorer responses can omit player names for some game records.
+    // Resolve those names from the game's PGN headers before displaying rows.
+    await hydrateMissingPlayerNames(combined, seq);
+    if(seq !== dbQuerySeq) return;
 
     let matches = combined;
     if(filterQ && sourceVal !== 'Lichess Player'){
@@ -2994,6 +3142,20 @@ document.querySelectorAll('#panelsFlow .panelhead').forEach(head => {
     document.addEventListener('mouseup', onUp);
   });
 });
+
+// Theme toggle: light mode is the default; preference persists locally.
+const themeToggle = document.getElementById('themeToggle');
+function applyTheme(isDark){
+  document.body.classList.toggle('light-mode', !isDark);
+  if (themeToggle) {
+    themeToggle.textContent = isDark ? '☀' : '☾';
+    themeToggle.title = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+    themeToggle.setAttribute('aria-label', themeToggle.title);
+  }
+  localStorage.setItem('chesslabs_theme_v1', isDark ? 'dark' : 'light');
+}
+applyTheme(localStorage.getItem('chesslabs_theme_v1') === 'dark');
+if (themeToggle) themeToggle.onclick = () => applyTheme(document.body.classList.contains('light-mode'));
 
 document.getElementById('resetLayoutBtn').onclick = () => {
   initialPanelOrder.forEach(id => {
