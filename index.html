@@ -505,6 +505,29 @@ header{height:48px;background:#090909;border-bottom:1px solid #292929;display:fl
 .grid-2{display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:12px}
 
 
+
+/* ChessLabs Prep Report */
+.prep-report{display:flex;flex-direction:column;gap:12px}
+.prep-report-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;padding:12px;background:#17191d;border:1px solid #30343c;border-radius:7px}
+.prep-report-head h2{font-size:19px;margin:0 0 4px}
+.prep-report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}
+.prep-report-stat{background:#0b0c0e;border:1px solid #292d34;border-radius:6px;padding:10px}
+.prep-report-stat span{display:block;color:#9299a5;font-size:10px;text-transform:uppercase;letter-spacing:.06em}
+.prep-report-stat strong{display:block;font-size:20px;margin-top:4px}
+.prep-report-section{background:#0d0e10;border:1px solid #292d34;border-radius:6px;padding:11px;min-width:0}
+.prep-report-section h3{font-size:13px;margin:0 0 8px}
+.prep-report-note{border-left:3px solid #718eaf;padding:7px 9px;background:#151a21;color:#c9d3e0;border-radius:0 4px 4px 0;margin:6px 0;font-size:11px;line-height:1.5}
+.prep-report-muted{font-size:11px;color:#9299a5;line-height:1.5}
+.prep-report table{width:100%;border-collapse:collapse;font-size:11px}
+.prep-report th,.prep-report td{padding:7px 6px;text-align:left;border-bottom:1px solid #282c33;vertical-align:top}
+.prep-report th{color:#aab3c0;font-weight:650}
+.prep-report .line-chip{display:inline-block;padding:3px 6px;margin:2px;background:#1d2530;border:1px solid #35465c;border-radius:4px;color:#c6d9f2;font-family:ui-monospace,monospace}
+body.light-mode .prep-report-head,body.light-mode .prep-report-section,body.light-mode .prep-report-stat{background:#fff;border-color:#d8dde5;color:#252a33}
+body.light-mode .prep-report-note{background:#eef3fa;color:#35465c}
+body.light-mode .prep-report th,body.light-mode .prep-report td{border-color:#e1e5eb}
+body.light-mode .prep-report .line-chip{background:#edf3fb;border-color:#d0ddec;color:#35577f}
+@media print{body *{visibility:hidden!important}#prepReportContent,#prepReportContent *{visibility:visible!important}#prepReportContent{position:absolute;left:0;top:0;width:100%;background:white;color:#111;padding:18px}.prep-report-head,.prep-report-section,.prep-report-stat{background:white!important;color:#111!important;border-color:#ddd!important}.prep-report-note{background:#f4f6f8!important;color:#222!important}.prep-report-muted,.prep-report-stat span{color:#555!important}.prep-report th,.prep-report td{border-color:#ddd!important}.line-chip{background:#f3f5f7!important;color:#222!important}}
+
 /* Light theme (default) */
 body.light-mode{--bg:#f4f5f7;--surface:#ffffff;--surface2:#f0f1f3;--surface3:#e6e8eb;--border:#d5d8de;--text:#20232a;--muted:#687080;--blue:#416fae;--accent:#525965;--light:#f0f0f0;--dark:#aeb0b4;background:#f4f5f7;color:#20232a}
 body.light-mode header,body.light-mode .tabbar,body.light-mode .toolbar{background:#fff;border-color:#d8dbe0}
@@ -938,6 +961,13 @@ body:not(.light-mode) .promotion-options button{background:#262a32;color:#f3f5f8
       </div>
      </div>
     </div>
+    <div class="line"></div>
+    <div class="minirow" style="justify-content:space-between;align-items:center">
+     <div><strong>ChessLabs Prep Report</strong><div class="small">A structured scouting dossier built from the games fetched above.</div></div>
+     <div class="minirow"><button class="primary" id="generatePrepReportBtn" disabled>Generate Prep Report</button><button id="exportPrepReportBtn" disabled>Export / Print</button></div>
+    </div>
+    <div id="prepReportStatus" class="small" style="margin-top:8px">Scout an opponent first. The report will use the fetched game sample.</div>
+    <div id="prepReportContent" class="hidden" style="margin-top:12px"></div>
    </div>
   </section>
  </div>
@@ -2591,6 +2621,96 @@ document.getElementById('searchGames2').onclick = () => {
 /* =========================================================
    10. OPPONENT SCOUTING & PREP PACK GENERATOR
    ========================================================= */
+function buildPrepReportData(username, platform, games){
+  const valid = [];
+  const openingCounts = new Map();
+  const lineCounts = new Map();
+  const moveCounts = {white:new Map(), black:new Map()};
+  let wins=0, losses=0, draws=0, unknown=0, opponentAsWhite=0, opponentAsBlack=0;
+  let ratingTotal=0, ratingCount=0;
+  games.forEach(g=>{
+    if(!g.pgn) { unknown++; return; }
+    const parsed=adaptGame(new Chess());
+    try{ if(!parsed.loadPgn(g.pgn,{sloppy:true})) { unknown++; return; } }catch(_e){ unknown++; return; }
+    const hist=parsed.history();
+    if(!hist.length){unknown++;return;}
+    const wName=(playerName(g,'white')||'').toLowerCase();
+    const bName=(playerName(g,'black')||'').toLowerCase();
+    let oppColor = wName===username.toLowerCase() ? 'white' : bName===username.toLowerCase() ? 'black' : null;
+    if(!oppColor){
+      // Lichess user exports are scoped to the requested player; use the selected filter when names are unavailable.
+      const filter=document.getElementById('scoutColor').value;
+      oppColor=filter==='white'?'white':filter==='black'?'black':null;
+    }
+    if(oppColor==='white') opponentAsWhite++;
+    if(oppColor==='black') opponentAsBlack++;
+    if(oppColor){
+      const result=g.winner;
+      if(result==='draw') draws++;
+      else if(result===oppColor) wins++;
+      else if(result==='white'||result==='black') losses++;
+      else unknown++;
+      const rating=g.players?.[oppColor]?.rating;
+      if(Number.isFinite(Number(rating)) && Number(rating)>0){ratingTotal+=Number(rating);ratingCount++;}
+      hist.slice(0,12).forEach((san,ply)=>{if((oppColor==='white'&&ply%2===0)||(oppColor==='black'&&ply%2===1)){const map=moveCounts[oppColor];map.set(san,(map.get(san)||0)+1);}});
+    }else unknown++;
+    const opening=g.opening||pgnHeaderValue(g.pgn,'Opening')||((pgnHeaderValue(g.pgn,'ECO')||'').trim())||'Unclassified';
+    openingCounts.set(opening,(openingCounts.get(opening)||0)+1);
+    const line=hist.slice(0,8).join(' ');
+    if(line) lineCounts.set(line,(lineCounts.get(line)||0)+1);
+    valid.push({game:g,hist,opening,oppColor});
+  });
+  const ranked=(map)=>[...map.entries()].sort((a,b)=>b[1]-a[1]);
+  return {valid,openingCounts:ranked(openingCounts),lineCounts:ranked(lineCounts),moveCounts:{white:ranked(moveCounts.white),black:ranked(moveCounts.black)},wins,losses,draws,unknown,opponentAsWhite,opponentAsBlack,ratingAverage:ratingCount?Math.round(ratingTotal/ratingCount):null};
+}
+function renderPrepReport(username,platform,games){
+  const d=buildPrepReportData(username,platform,games);
+  const total=d.valid.length;
+  const decided=d.wins+d.losses+d.draws;
+  const score=decided?Math.round((d.wins+d.draws*.5)/decided*100):null;
+  const pct=(n,den)=>den?`${Math.round(n/den*100)}%`:'—';
+  const openingRows=d.openingCounts.slice(0,8).map(([name,n])=>`<tr><td>${escapeHtml(name)}</td><td>${n}</td><td>${pct(n,total)}</td></tr>`).join('')||'<tr><td colspan="3" class="prep-report-muted">No opening labels were available in the fetched PGNs.</td></tr>';
+  const moveRows=['white','black'].map(side=>{
+    const rows=d.moveCounts[side].slice(0,6).map(([san,n])=>`<tr><td><strong>${escapeHtml(san)}</strong></td><td>${n}</td></tr>`).join('')||'<tr><td colspan="2" class="prep-report-muted">No moves could be attributed to this colour.</td></tr>';
+    return `<div><h4 style="font-size:11px;margin:6px 0">Opponent as ${side==='white'?'White':'Black'}</h4><table><thead><tr><th>Most-played move</th><th>Times played</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  }).join('');
+  const lineRows=d.lineCounts.slice(0,7).map(([line,n])=>`<tr><td><span class="line-chip">${escapeHtml(line)}</span></td><td>${n}</td></tr>`).join('')||'<tr><td colspan="2">No move sequences available.</td></tr>';
+  const recommendations=[];
+  if(d.openingCounts.length){const [op,n]=d.openingCounts[0];recommendations.push(`Start with <b>${escapeHtml(op)}</b>: it is the most common labelled opening in this sample (${n} game${n===1?'':'s'}).`);}
+  if(d.lineCounts.length){const [line,n]=d.lineCounts[0];recommendations.push(`Review this recurring early sequence: <span class="line-chip">${escapeHtml(line)}</span> (${n} occurrence${n===1?'':'s'}).`);}
+  if(d.moveCounts.white.length) recommendations.push(`When the opponent has White, their most frequent move in the sampled games is <b>${escapeHtml(d.moveCounts.white[0][0])}</b> (${d.moveCounts.white[0][1]} times).`);
+  if(d.moveCounts.black.length) recommendations.push(`When the opponent has Black, their most frequent move in the sampled games is <b>${escapeHtml(d.moveCounts.black[0][0])}</b> (${d.moveCounts.black[0][1]} times).`);
+  if(!recommendations.length) recommendations.push('Not enough parsed PGN data for reliable preparation patterns. Try fetching more games or another platform.');
+  const recent=d.valid.slice(0,12).map(({game:g})=>{
+    const result=g.winner==='white'?'1-0':g.winner==='black'?'0-1':g.winner==='draw'?'½-½':'?';
+    return `<tr><td>${escapeHtml(g.year||pgnHeaderValue(g.pgn,'Date')||'—')}</td><td>${escapeHtml(formatPlayersDisplay(g))}</td><td>${result}</td><td>${escapeHtml(g.opening||pgnHeaderValue(g.pgn,'Opening')||'—')}</td></tr>`;
+  }).join('')||'<tr><td colspan="4">No parsed games.</td></tr>';
+  const generated=new Date().toLocaleString();
+  return `<div class="prep-report">
+   <div class="prep-report-head"><div><div class="small" style="letter-spacing:.12em;text-transform:uppercase">ChessLabs Studio · Opponent Intelligence</div><h2>Prep Report: ${escapeHtml(username)}</h2><div class="prep-report-muted">Source: ${escapeHtml(platform)} · Generated ${escapeHtml(generated)} · Sample: ${games.length} fetched games</div></div><span class="pill">${total} PGNs analysed</span></div>
+   <div class="prep-report-grid">
+    <div class="prep-report-stat"><span>Games parsed</span><strong>${total}</strong></div><div class="prep-report-stat"><span>Opponent score</span><strong>${score===null?'—':score+'%'}</strong></div><div class="prep-report-stat"><span>W / D / L</span><strong>${d.wins} / ${d.draws} / ${d.losses}</strong></div><div class="prep-report-stat"><span>Average rating</span><strong>${d.ratingAverage??'—'}</strong></div><div class="prep-report-stat"><span>As White / Black</span><strong>${d.opponentAsWhite} / ${d.opponentAsBlack}</strong></div>
+   </div>
+   <div class="prep-report-section"><h3>Preparation priorities</h3>${recommendations.map(x=>`<div class="prep-report-note">${x}</div>`).join('')}<p class="prep-report-muted">These are frequency-based observations from the fetched sample, not engine-verified weaknesses or guaranteed predictions. Unknown results: ${d.unknown}.</p></div>
+   <div class="prep-report-section"><h3>Opening distribution</h3><table><thead><tr><th>Opening label</th><th>Games</th><th>Share</th></tr></thead><tbody>${openingRows}</tbody></table></div>
+   <div class="prep-report-section"><h3>Move tendencies by colour</h3>${moveRows}</div>
+   <div class="prep-report-section"><h3>Recurring first 8 plies</h3><table><thead><tr><th>Sequence (SAN)</th><th>Occurrences</th></tr></thead><tbody>${lineRows}</tbody></table></div>
+   <div class="prep-report-section"><h3>Recent games in this sample</h3><div style="overflow:auto"><table><thead><tr><th>Year</th><th>Players</th><th>Result</th><th>Opening</th></tr></thead><tbody>${recent}</tbody></table></div></div>
+   <div class="prep-report-muted">Data note: the report analyses only the games returned by the selected platform/API and successfully parsed PGNs. It does not imply complete career coverage. Results are from the opponent's perspective where their colour could be identified.</div>
+  </div>`;
+}
+function generateCurrentPrepReport(){
+  if(!scoutedGames.length) return;
+  const username=document.getElementById('scoutUsername').value.trim();
+  const platform=document.getElementById('scoutPlatform').value;
+  document.getElementById('prepReportContent').innerHTML=renderPrepReport(username,platform,scoutedGames);
+  document.getElementById('prepReportContent').classList.remove('hidden');
+  document.getElementById('prepReportStatus').textContent='Report generated from the currently fetched game sample.';
+  document.getElementById('exportPrepReportBtn').disabled=false;
+}
+document.getElementById('generatePrepReportBtn').onclick=generateCurrentPrepReport;
+document.getElementById('exportPrepReportBtn').onclick=()=>{if(!document.getElementById('prepReportContent').innerHTML)return;window.print();};
+
 document.getElementById('runScoutBtn').onclick = async () => {
   const user = document.getElementById('scoutUsername').value.trim();
   const platform = document.getElementById('scoutPlatform').value;
@@ -2691,6 +2811,11 @@ document.getElementById('runScoutBtn').onclick = async () => {
   });
 
   status.textContent = `Scouted ${games.length} recent games for ${user}.`;
+  document.getElementById('generatePrepReportBtn').disabled = !games.length;
+  document.getElementById('exportPrepReportBtn').disabled = true;
+  document.getElementById('prepReportContent').classList.add('hidden');
+  document.getElementById('prepReportContent').innerHTML = '';
+  document.getElementById('prepReportStatus').textContent = games.length ? 'Games fetched. Generate the full Prep Report when ready.' : 'No games were returned; check the username/platform and try again.';
 };
 
 /* =========================================================
