@@ -885,10 +885,14 @@ body:not(.light-mode) .promotion-options button{background:#262a32;color:#f3f5f8
       <div class="panelhead-actions"><span class="pill" id="dbPositionBadge">Current Position</span><button class="dock-btn" data-float-toggle="databasePanel">Float</button></div>
      </div>
      <div class="panelbody">
-      <input id="dbSearch" style="width:100%" placeholder="Filter by player name, event, year…">
+      <label class="small" for="dbPlayerName" style="display:block;margin-bottom:4px">Search a player's actual name (Master Games)</label>
+      <input id="dbPlayerName" style="width:100%" placeholder="e.g. Magnus Carlsen, Fabiano Caruana">
+      <label class="small" for="dbUsername" style="display:block;margin:8px 0 4px">Search a player's online username (Lichess)</label>
+      <input id="dbUsername" style="width:100%" placeholder="e.g. DrNykterstein">
+      <div class="row" style="margin-top:6px"><input id="dbSearch" style="width:100%" placeholder="Optional filter: event, year, or event text"></div>
       <div class="minirow" style="margin-top:7px">
        <select id="dbSourceSelect"><option>Master Games</option><option>Lichess Database</option><option>Lichess Player</option></select>
-       <button id="searchGames" class="primary">Refresh Position</button>
+       <button id="searchGames" class="primary">Search Position</button>
       </div>
       <div class="small" id="dbLoadHint" style="margin-top:6px">Showing games that reached the exact current board position.</div>
       <div class="line"></div>
@@ -979,7 +983,9 @@ body:not(.light-mode) .promotion-options button{background:#262a32;color:#f3f5f8
    <div class="panelbody">
     <h3>Position-Matched Games & PGN Collections</h3>
     <p class="small">Shows games matching the exact position currently on your Studio board, optionally filtered by player or event.</p>
-    <div class="row"><input id="dbSearch2" placeholder="Filter by player name, event, year"><button id="searchGames2" class="primary">Search Position</button><button id="import2">Import PGN</button></div>
+    <div style="margin-bottom:7px"><label class="small" for="dbPlayerName2" style="display:block;margin-bottom:4px">Search a player's actual name (Master Games)</label><input id="dbPlayerName2" style="width:100%" placeholder="e.g. Magnus Carlsen, Fabiano Caruana"></div>
+    <div style="margin-bottom:7px"><label class="small" for="dbUsername2" style="display:block;margin-bottom:4px">Search a player's online username (Lichess)</label><input id="dbUsername2" style="width:100%" placeholder="e.g. DrNykterstein"></div>
+    <div class="row"><input id="dbSearch2" placeholder="Optional filter: event, year, or event text"><button id="searchGames2" class="primary">Search Position</button><button id="import2">Import PGN</button></div>
     <div class="line"></div>
     <div class="tablewrap" style="max-height:420px">
      <table class="table">
@@ -2530,6 +2536,8 @@ async function queryMasters(){
   const hint = document.getElementById('dbLoadHint');
   const badge = document.getElementById('dbPositionBadge');
   const sourceVal = document.getElementById('dbSourceSelect').value;
+  const actualName = (document.getElementById('dbPlayerName').value || document.getElementById('dbPlayerName2')?.value || '').trim();
+  const username = (document.getElementById('dbUsername').value || document.getElementById('dbUsername2')?.value || '').trim();
   const rawQuery = (document.getElementById('dbSearch').value || document.getElementById('dbSearch2').value || '').trim();
   const filterQ = rawQuery.toLowerCase();
 
@@ -2546,18 +2554,40 @@ async function queryMasters(){
 
   try{
     let combined = [];
+    if(actualName && sourceVal !== 'Master Games'){
+      hint.textContent = 'Actual-name search is supported by Master Games. Switch the source to Master Games. For online usernames, select Lichess Player.';
+      body.innerHTML = '<tr><td colspan="4" class="small">Choose Master Games to search by a player’s recorded name.</td></tr>';
+      renderDbTables([]);
+      return;
+    }
+    if(username && sourceVal !== 'Lichess Player'){
+      hint.textContent = 'Online-username search uses the Lichess Player source. Select Lichess Player to search this username.';
+      body.innerHTML = '<tr><td colspan="4" class="small">Choose Lichess Player to search by online username.</td></tr>';
+      renderDbTables([]);
+      return;
+    }
 
-    if(sourceVal === 'Lichess Player' && rawQuery){
-      // Fetch player games and filter strictly to games that reached the exact current board FEN!
-      const playerGames = await fetchPlayerGamesFromLichess(rawQuery, 50);
+    if(sourceVal === 'Lichess Player' && username){
+      const playerGames = await fetchPlayerGamesFromLichess(username, 50);
       if(seq !== dbQuerySeq) return;
       combined = playerGames.filter(g => gameReachesFen(g, targetFenNorm));
+    }else if(sourceVal === 'Lichess Player'){
+      hint.textContent = 'Enter the player’s Lichess username above, then search again.';
+      body.innerHTML = '<tr><td colspan="4" class="small">Enter an online username to search Lichess Player games.</td></tr>';
+      renderDbTables([]);
+      return;
     }else{
       const endpoint = sourceVal === 'Lichess Database'
         ? 'https://explorer.lichess.org/lichess'
         : 'https://explorer.lichess.org/masters';
-      const u = `${endpoint}?fen=${encodeURIComponent(currentFen)}&moves=12&topGames=25&recentGames=25`;
-      const r = await fetch(u);
+      const params = new URLSearchParams({
+        fen: currentFen,
+        moves: '12',
+        topGames: '25',
+        recentGames: '25'
+      });
+      if(actualName) params.set('player', actualName);
+      const r = await fetch(`${endpoint}?${params.toString()}`);
       if(!r.ok) throw Error('HTTP ' + r.status);
       const data = await r.json();
       if(seq !== dbQuerySeq) return;
@@ -2570,53 +2600,70 @@ async function queryMasters(){
       combined = combined.filter(g => !g.id || (!seenIds.has(g.id) && seenIds.add(g.id)));
     }
 
-    // Explorer responses can omit player names for some game records.
-    // Resolve those names from the game's PGN headers before displaying rows.
     await hydrateMissingPlayerNames(combined, seq);
     if(seq !== dbQuerySeq) return;
 
     let matches = combined;
-    if(filterQ && sourceVal !== 'Lichess Player'){
-      matches = combined.filter(g => {
-        const w = (g.players?.white?.name || '').toLowerCase();
-        const b = (g.players?.black?.name || '').toLowerCase();
+    if(actualName){
+      const nameQ = actualName.toLocaleLowerCase();
+      matches = combined.filter(g =>
+        playerName(g, 'white').toLocaleLowerCase().includes(nameQ) ||
+        playerName(g, 'black').toLocaleLowerCase().includes(nameQ)
+      );
+    }
+    if(filterQ){
+      matches = matches.filter(g => {
+        const w = playerName(g, 'white').toLowerCase();
+        const b = playerName(g, 'black').toLowerCase();
         const y = String(g.year || '').toLowerCase();
         const ev = (g.event || '').toLowerCase();
         return w.includes(filterQ) || b.includes(filterQ) || y.includes(filterQ) || ev.includes(filterQ);
       });
-
-      // If no master/explorer game in this position matched the player name, search that player's games AND verify they reached this exact FEN
-      if(matches.length === 0){
-        const playerGames = await fetchPlayerGamesFromLichess(rawQuery, 50);
-        if(seq !== dbQuerySeq) return;
-        matches = playerGames.filter(g => gameReachesFen(g, targetFenNorm));
-      }
     }
 
     lastDbGames = matches;
     if(matches.length){
-      hint.textContent = `Showing ${matches.length} game${matches.length === 1 ? '' : 's'} that reached this exact board position (click row to load).`;
+      hint.textContent = `Found ${matches.length} game${matches.length === 1 ? '' : 's'} matching this exact board position${actualName ? ` for ${actualName}` : ''}. Click a row to load the game.`;
+    }else if(actualName){
+      hint.textContent = `No indexed Master Games by "${actualName}" reached this exact board position. Try a shorter name or check spelling.`;
+    }else if(username){
+      hint.textContent = `No games by Lichess username "${username}" reached this exact board position.`;
+    }else if(filterQ){
+      hint.textContent = `No games matching "${rawQuery}" were found at this exact board position.`;
     }else{
-      hint.textContent = filterQ
-        ? `No games by "${rawQuery}" reached this exact board position.`
-        : 'No games in this archive reached this exact board position.';
+      hint.textContent = 'No games in this archive reached this exact board position.';
     }
     renderDbTables(matches);
   }catch(_e){
     if(seq !== dbQuerySeq) return;
-    body.innerHTML = '<tr><td colspan="4" class="small">Could not reach database.</td></tr>';
+    body.innerHTML = '<tr><td colspan="4" class="small">Could not reach database. Check your connection and try again.</td></tr>';
+    hint.textContent = 'Database search failed.';
   }
 }
 
 document.getElementById('searchGames').onclick = queryMasters;
 document.getElementById('dbSourceSelect').onchange = queryMasters;
-document.getElementById('dbSearch').addEventListener('keydown', e => {
-  if(e.key === 'Enter'){ e.preventDefault(); queryMasters(); }
+['dbSearch','dbPlayerName','dbUsername','dbSearch2','dbPlayerName2','dbUsername2'].forEach(id => {
+  const el = document.getElementById(id);
+  if(el) el.addEventListener('keydown', e => {
+    if(e.key === 'Enter'){ e.preventDefault(); queryMasters(); }
+  });
 });
 document.getElementById('searchGames2').onclick = () => {
   document.getElementById('dbSearch').value = document.getElementById('dbSearch2').value;
+  document.getElementById('dbPlayerName').value = document.getElementById('dbPlayerName2').value;
+  document.getElementById('dbUsername').value = document.getElementById('dbUsername2').value;
   queryMasters();
 };
+[['dbPlayerName','dbPlayerName2'],['dbUsername','dbUsername2']].forEach(pair => {
+  pair.forEach(id => {
+    const el = document.getElementById(id);
+    if(el) el.addEventListener('input', () => {
+      const other = document.getElementById(id === pair[0] ? pair[1] : pair[0]);
+      if(other) other.value = el.value;
+    });
+  });
+});
 
 /* =========================================================
    10. OPPONENT SCOUTING & PREP PACK GENERATOR
