@@ -608,7 +608,7 @@ body:not(.light-mode) .promotion-options button{background:#262a32;color:#f3f5f8
  <div class="landing-center">
   <div class="landing-kicker">Opening Preparation • Engine Analysis • Master Database</div>
   <h1 class="landing-title">ChessLabs Studio</h1>
-  <p class="landing-sub">Build branching repertoires, explore position-exact master games, run multi-PV Stockfish analysis, and drill lines with spaced repetition in one distraction-free workspace.</p>
+  <p class="landing-sub">Build branching repertoires, explore position-exact master games, run multi-engine analysis with Stockfish and Lozza, and drill lines with spaced repetition in one distraction-free workspace.</p>
   <div class="landing-cta-row">
    <button class="landing-cta-primary" id="heroEnterStudioBtn">Enter ChessLabs Studio</button>
    <button class="landing-cta-secondary" id="heroSignupBtn">Create Free Account</button>
@@ -847,13 +847,41 @@ body:not(.light-mode) .promotion-options button{background:#262a32;color:#f3f5f8
        <div class="stat"><span class="small">Nodes / sec</span><strong id="nps">—</strong></div>
       </div>
       <div class="multipv-list" id="multiPvList"></div>
-      <p class="small" id="engineMessage">Connect a UCI-compatible Stockfish worker to analyse positions & classify blunders.</p>
+      <p class="small" id="engineMessage">Connect your Stockfish UCI worker to analyse positions & classify blunders.</p>
       <div class="minirow">
        <button id="analyse" class="primary">Analyse (A)</button>
        <button id="autoAnalyseBtn" class="active-pill" title="Automatically analyse every position">Auto: ON</button>
        <button id="stop">Stop</button>
        <button id="classifyGameBtn" title="Run blunder/mistake check on current line">Classify Line</button>
        <button id="engineConfig">Configure</button>
+      </div>
+     </div>
+    </section>
+
+    <!-- Lozza NNUE JavaScript engine -->
+    <section class="panel" id="lozzaPanel" data-panel-id="lozzaPanel">
+     <div class="panelhead">
+      <div class="panelhead-left"><span class="drag-grip">⋮⋮</span><span>Lozza NNUE 11.0</span></div>
+      <div class="panelhead-actions"><span class="pill" id="lozzaStatus">Not connected</span><button class="dock-btn" data-float-toggle="lozzaPanel">Float</button></div>
+     </div>
+     <div class="panelbody">
+      <div class="row">
+       <span class="small">Eval</span><strong id="lozzaEvaluation">0.00</strong>
+       <span class="grow"></span>
+       <span class="small" id="lozzaDepth">Depth —</span>
+       <span class="small" id="lozzaNps">— n/s</span>
+      </div>
+      <div class="line"></div>
+      <div class="stats">
+       <div class="stat"><span class="small">Best move</span><strong id="lozzaBestMove">—</strong></div>
+       <div class="stat"><span class="small">Engine</span><strong>Lozza 11.0</strong></div>
+      </div>
+      <div class="multipv-list" id="lozzaMultiPvList"></div>
+      <p class="small" id="lozzaMessage">Uses lozza11.0.js in a dedicated browser worker. Place the JS file beside this HTML file.</p>
+      <div class="minirow">
+       <button id="lozzaAnalyse" class="primary">Analyse</button>
+       <button id="lozzaAutoBtn" class="active-pill" title="Automatically analyse whenever the board position changes">Auto: ON</button>
+       <button id="lozzaStop">Stop</button>
       </div>
      </div>
     </section>
@@ -2912,6 +2940,164 @@ document.getElementById('explorerFilter').oninput = e => {
 /* =========================================================
    12. STOCKFISH MULTI-PV ENGINE + VERTICAL EVAL BAR + CLASSIFIER
    ========================================================= */
+/* =========================================================
+   12A. LOZZA NNUE 11.0 ENGINE
+   ========================================================= */
+let lozzaWorker = null;
+let lozzaReady = false;
+let lozzaAutoAnalyse = true;
+let lozzaAutoTimer = null;
+let lozzaPendingFen = null;
+let lozzaSearchFen = START_FEN;
+let lozzaPvLines = {};
+
+function renderLozzaMultiPv(){
+  const list = document.getElementById('lozzaMultiPvList');
+  if(!list) return;
+  const keys = Object.keys(lozzaPvLines).sort((a,b) => Number(a)-Number(b));
+  list.innerHTML = keys.map(k => {
+    const item = lozzaPvLines[k];
+    return `<div class="pv-row" data-lozza-pv-uci="${escapeHtml(item.firstUci || '')}">
+      <span class="pv-score">${escapeHtml(item.scoreText)}</span>
+      <span class="pv-moves">${escapeHtml(item.pv)}</span>
+    </div>`;
+  }).join('');
+  list.querySelectorAll('.pv-row').forEach(row => {
+    row.onclick = () => {
+      const uci = row.dataset.lozzaPvUci;
+      if(uci && uci.length >= 4){
+        const m = game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci[4] || 'q'});
+        if(m) addMoveToTree(m);
+      }
+    };
+  });
+}
+
+function lozzaSetStatus(status, message){
+  const statusEl = document.getElementById('lozzaStatus');
+  const messageEl = document.getElementById('lozzaMessage');
+  if(statusEl) statusEl.textContent = status;
+  if(messageEl && message) messageEl.textContent = message;
+}
+
+function connectLozza(){
+  if(lozzaWorker) return;
+  try{
+    lozzaReady = false;
+    lozzaSetStatus('Loading…', 'Starting Lozza 11.0. Make sure lozza11.0.js is beside the HTML file.');
+    lozzaWorker = new Worker('lozza11.0.js');
+    lozzaWorker.onmessage = e => lozzaEngineMessage(String(e.data).trim());
+    lozzaWorker.onerror = e => {
+      lozzaReady = false;
+      lozzaSetStatus('Load failed', 'Could not load lozza11.0.js. Check that it is in the same folder as this HTML file and served from the same site.');
+      console.error('Lozza worker error:', e.message || e);
+      if(lozzaWorker){ lozzaWorker.terminate(); lozzaWorker = null; }
+    };
+    lozzaWorker.postMessage('uci');
+  }catch(err){
+    lozzaWorker = null;
+    lozzaSetStatus('Load failed', err.message || String(err));
+  }
+}
+
+function lozzaEngineMessage(line){
+  if(!line) return;
+  if(line === 'uciok'){
+    lozzaWorker?.postMessage('setoption name MultiPV value 3');
+    lozzaWorker?.postMessage('isready');
+    return;
+  }
+  if(line === 'readyok'){
+    lozzaReady = true;
+    lozzaSetStatus('Ready', 'Lozza 11.0 is ready. It analyses three principal variations independently of Stockfish.');
+    if(lozzaPendingFen){
+      const fen = lozzaPendingFen;
+      lozzaPendingFen = null;
+      runLozzaSearch(fen, 16);
+    }
+    return;
+  }
+  if(line.startsWith('info ')){
+    const mpv = line.match(/\bmultipv\s+(\d+)/);
+    const pvIdx = mpv ? mpv[1] : '1';
+    const cpMatch = line.match(/\bscore cp (-?\d+)/);
+    const mateMatch = line.match(/\bscore mate (-?\d+)/);
+    const depthMatch = line.match(/\bdepth (\d+)/);
+    const npsMatch = line.match(/\bnps (\d+)/);
+    const pvMatch = line.match(/\bpv (.+)$/);
+    const turnSign = lozzaSearchFen.split(/\s+/)[1] === 'b' ? -1 : 1;
+    let scoreText = '0.00';
+    let whiteCp = null;
+    if(mateMatch){
+      const whiteMate = Number(mateMatch[1]) * turnSign;
+      scoreText = (whiteMate > 0 ? '+M' : '-M') + Math.abs(whiteMate);
+    }else if(cpMatch){
+      whiteCp = Number(cpMatch[1]) * turnSign;
+      scoreText = (whiteCp >= 0 ? '+' : '') + (whiteCp/100).toFixed(2);
+    }
+    if(pvMatch){
+      const pvUci = pvMatch[1].trim();
+      lozzaPvLines[pvIdx] = {
+        scoreText,
+        pv: formatPvSan(lozzaSearchFen, pvUci),
+        firstUci: pvUci.split(/\s+/)[0]
+      };
+      renderLozzaMultiPv();
+    }
+    if(pvIdx === '1'){
+      if(cpMatch || mateMatch) document.getElementById('lozzaEvaluation').textContent = scoreText;
+      if(depthMatch) document.getElementById('lozzaDepth').textContent = 'Depth ' + depthMatch[1];
+      if(npsMatch) document.getElementById('lozzaNps').textContent = Number(npsMatch[1]).toLocaleString() + ' n/s';
+      if(pvMatch){
+        const bestUci = pvMatch[1].trim().split(/\s+/)[0];
+        document.getElementById('lozzaBestMove').textContent = uciToSan(lozzaSearchFen, bestUci);
+      }
+    }
+    return;
+  }
+  if(line.startsWith('bestmove ')){
+    lozzaSetStatus('Ready', line);
+  }
+}
+
+function runLozzaSearch(fen, depth=16){
+  if(!lozzaWorker){ lozzaPendingFen = fen; connectLozza(); return; }
+  if(!lozzaReady){ lozzaPendingFen = fen; return; }
+  lozzaSearchFen = fen;
+  lozzaPvLines = {};
+  renderLozzaMultiPv();
+  document.getElementById('lozzaEvaluation').textContent = '…';
+  document.getElementById('lozzaBestMove').textContent = '—';
+  document.getElementById('lozzaDepth').textContent = 'Depth —';
+  document.getElementById('lozzaNps').textContent = '— n/s';
+  // Lozza's worker queues stop, position and go in order; stop interrupts the current search.
+  lozzaWorker.postMessage(`stop\nposition fen ${fen}\ngo depth ${depth}`);
+  lozzaSetStatus('Analysing', 'Searching the current board position…');
+}
+
+function scheduleLozzaAutoAnalysis(){
+  if(!lozzaAutoAnalyse || !game) return;
+  clearTimeout(lozzaAutoTimer);
+  const fen = game.fen();
+  lozzaAutoTimer = setTimeout(() => runLozzaSearch(fen, 16), 250);
+}
+
+document.getElementById('lozzaAnalyse').onclick = () => {
+  if(!game) return;
+  runLozzaSearch(game.fen(), 16);
+};
+document.getElementById('lozzaAutoBtn').onclick = e => {
+  lozzaAutoAnalyse = !lozzaAutoAnalyse;
+  e.currentTarget.textContent = lozzaAutoAnalyse ? 'Auto: ON' : 'Auto: OFF';
+  e.currentTarget.classList.toggle('active-pill', lozzaAutoAnalyse);
+  if(lozzaAutoAnalyse) scheduleLozzaAutoAnalysis();
+  else if(lozzaWorker) lozzaWorker.postMessage('stop');
+};
+document.getElementById('lozzaStop').onclick = () => {
+  if(lozzaWorker) lozzaWorker.postMessage('stop');
+  lozzaSetStatus('Stopped', 'Lozza analysis stopped.');
+};
+
 let pvLines = {};
 let autoAnalyse = true;
 let engineReady = false;
@@ -3363,6 +3549,7 @@ function renderAll(){
   loadExplorerPosition();
   queryMasters();
   scheduleAutoAnalysis();
+  scheduleLozzaAutoAnalysis();
 }
 
 /* =========================================================
