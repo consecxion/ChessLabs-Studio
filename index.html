@@ -3382,12 +3382,12 @@ function updateTierUi(){
   document.getElementById('licenseStatusPill').textContent = isPro ? 'Pro Edition Active' : 'Free Starter Tier';
 }
 
-const PRO_LICENSE_KEY = 'consecxion';
+const PRO_LICENSE_KEYS = new Set(['consecxion', 'Param_Rook', 'Aaryav_Bishop']);
 
 document.getElementById('activateLicenseBtn').onclick = () => {
   const key = document.getElementById('licenseKeyInput').value.trim();
   const msg = document.getElementById('licenseMsg');
-  if(key === PRO_LICENSE_KEY){
+  if(PRO_LICENSE_KEYS.has(key)){
     isPro = true;
     updateTierUi();
     schedulePersist();
